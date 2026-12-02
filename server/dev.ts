@@ -2,10 +2,13 @@
 import { serve } from '@hono/node-server';
 import { createApp, type Env } from './app';
 
-try {
-  process.loadEnvFile(); // lê o .env, se existir
-} catch {
-  /* sem .env */
+// Lê .env.local (gerado pelo `neon deploy`) e .env, se existirem.
+for (const f of ['.env.local', '.env']) {
+  try {
+    process.loadEnvFile(f);
+  } catch {
+    /* arquivo não existe */
+  }
 }
 
 const env: Env = { DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://petlink:petlink@127.0.0.1:5432/petlink' };

@@ -11,10 +11,13 @@ import { ONGS } from './seed-data/ongs';
 import { PETS } from './seed-data/pets';
 import { NEWS, PARTNERS, STORIES } from './seed-data/content';
 
-try {
-  process.loadEnvFile();
-} catch {
-  /* sem .env */
+// Lê .env.local (gerado pelo `neon deploy`) e .env, se existirem.
+for (const f of ['.env.local', '.env']) {
+  try {
+    process.loadEnvFile(f);
+  } catch {
+    /* arquivo não existe */
+  }
 }
 const url = process.env.DATABASE_URL ?? 'postgres://petlink:petlink@127.0.0.1:5432/petlink';
 const isLocal = /@(127\.0\.0\.1|localhost)[:/]/.test(url);
