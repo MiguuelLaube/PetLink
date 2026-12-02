@@ -93,6 +93,15 @@ npx firebase deploy --only firestore:rules,firestore:indexes,storage --project S
 
 O `vercel.json` já traz o rewrite de SPA e cabeçalhos de segurança.
 
+### 2b. Deploy do front no Cloudflare Pages (alternativa à Vercel)
+
+1. No painel do Cloudflare: **Workers & Pages › Create › Pages › Connect to Git** e escolha o repositório `PetLink`.
+2. Framework **Vite**; build `npm run build`; saída `dist`.
+3. Em *Environment variables* (Production): `NODE_VERSION=20`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_APP_ID` e `VITE_USE_EMULATORS=false`.
+4. Depois do primeiro deploy, adicione `SEU-PROJETO.pages.dev` (e o domínio próprio, se houver) em Firebase › *Authentication › Settings › Authorized domains*.
+
+Os arquivos `public/_redirects` (rotas da SPA) e `public/_headers` (segurança e cache) já vão no build. Cada push em `main` publica de novo.
+
 ### Pagamentos
 
 A doação é **simulada**: ela só grava um registro em `donations` com `status: "simulado"`. O ponto de integração com Pix, Mercado Pago ou Stripe está marcado com `// TODO PAGAMENTO:` em `src/services/content.ts`.

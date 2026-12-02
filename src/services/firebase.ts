@@ -6,6 +6,10 @@ const env = import.meta.env;
 const usingEmulators = env.VITE_USE_EMULATORS === 'true';
 const projectId = env.VITE_FIREBASE_PROJECT_ID || 'demo-petlink';
 
+if (!usingEmulators && !env.VITE_FIREBASE_API_KEY) {
+  console.error('[PetLink] Faltam as variáveis VITE_FIREBASE_* (veja .env.example e o README).');
+}
+
 const app =
   getApps()[0] ??
   initializeApp({
