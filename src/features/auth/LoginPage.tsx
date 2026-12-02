@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { loginSchema, type LoginInput } from '@/schemas';
 import { requestPasswordReset, signIn } from '@/services/auth';
-import { getProfile } from '@/services/users';
 import { friendlyError } from '@/services/helpers';
 import { useDocumentMeta } from '@/lib/seo';
 import { Button } from '@/components/ui/Button';
@@ -23,8 +22,7 @@ export function LoginPage() {
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError('');
     try {
-      const cred = await signIn(email, password);
-      const profile = await getProfile(cred.user.uid);
+      const { profile } = await signIn(email, password);
       const back = params.get('voltar');
       navigate(back && back.startsWith('/') ? back : homeFor(profile?.role), { replace: true });
     } catch (err) {

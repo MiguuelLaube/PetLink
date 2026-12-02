@@ -1,18 +1,19 @@
 # ARCHITECTURE.md — PetLink
 
 ## Visão geral
-O PetLink é uma SPA em React 19, TypeScript e Vite que fala direto com o **Firebase** (Auth, Firestore e Storage). Não há servidor próprio. A segurança fica nas **Security Rules** (`firestore.rules` e `storage.rules`), que fazem o papel das RLS. O deploy do front é na Vercel.
+O PetLink é uma SPA em React 19, TypeScript e Vite, publicada no **Cloudflare Pages**. A API fica no mesmo deploy, em **Pages Functions** (`functions/api/[[route]].ts` → `server/app.ts`, com Hono), e o banco é um **Postgres no Neon**. Toda permissão é checada na API: o navegador nunca fala direto com o banco.
 
 ```
 Navegador ──► React Router (rotas lazy)
                  │
-                 ├─ components/ (só UI, sem Firebase)
+                 ├─ components/ (só UI)
                  ├─ features/<domínio>/ (páginas + hooks TanStack Query)
                  │        │
                  │        ▼
-                 └─ services/ ──► Firebase SDK ──► Auth / Firestore / Storage
-                                                     ▲
-                                        Security Rules (por perfil)
+                 └─ services/ ──fetch /api──► Pages Functions (Hono, server/)
+                                                 │  sessão + checagem de perfil
+                                                 ▼
+                                          Postgres (Neon)   R2 (fotos, opcional)
 ```
 
 ## Perfis
@@ -20,9 +21,11 @@ Navegador ──► React Router (rotas lazy)
 |---|---|---|
 | Adotante | `user` | cadastro em `/cadastro` |
 | ONG | `ong` | cadastro em `/cadastro-ong`: cria `users` com `role: 'ong'` e `ongs/{id}` com `status: 'pendente'`. Só depois que o admin aprova é que os pets da ONG podem ser publicados. |
-| Admin | `admin` | criado pelo seed ou promovido manualmente no console. Nenhuma regra deixa o usuário se tornar admin. |
+| Admin | `admin` | criado pelo seed ou promovido por SQL no Neon. Nenhuma rota deixa o usuário se tornar admin. |
 
-Na criação, o adotante só pode gravar `role: 'user'`. A ONG só pode gravar `role: 'ong'` junto com uma ONG `pendente` cujo `ownerUid` seja ela mesma.
+O papel é decidido pela rota de cadastro (`/auth/signup` cria `user`; `/auth/signup-ong` cria `ong` com a ONG `pendente`, na mesma transação). O corpo da requisição nunca define o papel.
+
+**Sessão:** cookie `pl_session` (`httpOnly`, `SameSite=Lax`, `Secure` em HTTPS) com um token aleatório; no banco fica só o hash SHA-256 dele (tabela `sessions`, 30 dias). Senhas com PBKDF2-SHA256 (100 mil iterações, sal por usuário). Toda escrita exige o cabeçalho `x-petlink: 1`, que um site de fora não consegue enviar sem CORS (proteção CSRF). Desativar uma conta apaga as sessões dela.
 
 ## Rotas
 | Rota | Página | Guard |
@@ -45,33 +48,45 @@ As abas internas dos painéis ficam na URL (`?aba=candidatos`), então qualquer 
 ```
 src/
   app/          router, providers (QueryClient, Auth, Toaster), RootLayout, RequireRole
-  components/   ui/, sections/, pets/, forms/, layout/   (sem Firebase)
+  components/   ui/, sections/, pets/, forms/, layout/   (sem acesso à API)
   features/     adocao, ongs, foster, auth, conta, ong-painel, admin, doacao, institucional
-  services/     firebase.ts + um arquivo por coleção (pets, ongs, solicitations, foster, users, content, storage)
+  services/     api.ts (fetch) + um arquivo por domínio, com as mesmas funções que as telas já usavam
   lib/          funções puras: vaccineStatus, cnpj, dates, format, seo, filters
   schemas/      zod: fonte única dos tipos (z.infer) e validação dos formulários
   styles/       tokens.css (@theme) e base.css
+server/
+  app.ts        Hono: CSRF, erros, rotas
+  auth.ts       senha, sessão, requireUser / requireOng
+  db.ts         conexão (pg), transação, insert/patch genéricos
+  domain.ts     histórico e notificações
+  routes/       auth, me, pets, ongs, solicitations, foster, content, admin, files
+functions/api/  entrada do Cloudflare Pages Functions
+db/schema.sql   tabelas (idempotente)
 ```
 Regras:
-1. Um componente nunca importa de `firebase/*` nem de `services/`; ele usa os hooks de `features/*/hooks`.
+1. Um componente nunca importa de `services/`; ele usa os hooks de `features/*/hooks`. O `server/` reaproveita os schemas zod de `src/schemas` para validar tudo que chega.
 2. Nenhum arquivo `.tsx` passa de cerca de 300 linhas, o que `npm run check:size` verifica.
-3. Escritas que tocam mais de um documento usam `writeBatch`, para tudo acontecer junto ou nada acontecer.
+3. Escritas que tocam mais de uma tabela rodam numa transação (`tx()` em `server/db.ts`): tudo acontece junto ou nada acontece.
 
-## Modelo de dados (Firestore)
-| Caminho | Quem lê | Quem escreve |
+## Modelo de dados (Postgres)
+Cada tabela tem as colunas usadas em filtros e permissões (`status`, `ong_id`, `adopter_uid`…) e o resto do objeto em `data` (jsonb). As colunas são mantidas em sincronia pelo `insert`/`patch` de `server/db.ts`.
+
+| Tabela | Quem lê | Quem escreve |
 |---|---|---|
-| `users/{uid}` | o próprio usuário e o admin | o próprio usuário (sem mudar `role` nem `active`) e o admin |
-| `users/{uid}/favorites/{petId}` | o próprio usuário | o próprio usuário |
-| `ongs/{id}` | todos, se `aprovada`; o dono e o admin, sempre | o dono (sem mudar `status`) e o admin |
-| `pets/{id}` | todos, se `publicado`; a ONG dona e o admin, sempre | a ONG dona (sempre grava `em_analise`) e o admin |
-| `pets/{id}/history/{h}` | quem pode ler o pet | a ONG dona, o admin e o adotante (só uma entrada `solicitacao_adocao`) |
-| `solicitations/{id}` | o adotante dono, a ONG do pet e o admin | o adotante cria (`pending`) e cancela; a ONG muda o status |
-| `fosterRequests/{id}` | quem relatou, as ONGs (pendentes ou aceitas por ela) e o admin | o usuário cria; a ONG aceita, recusa ou promove |
-| `notifications/{id}` | o destinatário | a ONG e o admin criam; o destinatário marca como lida |
-| `partners`, `news`, `stories` | todos | o admin |
-| `donations`, `sponsorLeads`, `contactMessages` | o admin | qualquer pessoa cria |
+| `users` | o próprio usuário e o admin | o próprio usuário (só nome, telefone, e-mail e senha) e o admin (`active`) |
+| `sessions` | só a API | login, logout, troca de senha |
+| `favorites` | o próprio usuário | o próprio usuário |
+| `ongs` | todos, se `aprovada`; o dono e o admin, sempre | o dono (sem mudar `status` nem CNPJ) e o admin |
+| `pets` | todos, se `publicado`; a ONG dona e o admin, sempre | a ONG dona (sempre grava `em_analise`) e o admin |
+| `pet_history` | quem pode ler o pet | só a API, como efeito das ações |
+| `solicitations` | o adotante dono, a ONG do pet e o admin | o adotante cria e cancela; a ONG analisa, aprova, recusa e conclui |
+| `foster_requests` | quem relatou, as ONGs aprovadas (pendentes ou aceitos por ela) e o admin | o usuário cria; a ONG aceita, recusa ou promove |
+| `notifications` | o destinatário | só a API; o destinatário marca como lida |
+| `content` (`partners`, `news`, `stories`) | todos | o admin |
+| `inbox` (`donations`, `sponsorLeads`, `contactMessages`) | o admin | qualquer pessoa cria |
+| `files` | público (pets e logos); só logados (fotos de resgate) | ONG (pets, logos) e qualquer conta (resgate); só imagens até 5 MB, conferidas pela assinatura do arquivo |
 
-**Storage:** cada pessoa só grava na própria pasta (`pets/{uid}/…`, `ongs/{uid}/…`, `foster/{uid}/…`), só imagens de até 5 MB. As fotos de pets e os logos têm leitura pública; as fotos de resgate só podem ser lidas por quem está logado. Quem pode **usar** a foto numa ficha é decidido pelas regras do Firestore. Não usamos `firestore.get()` nas regras do Storage porque o emulador não resolve essa consulta entre serviços. O SDK do Storage só é carregado quando alguém envia uma foto.
+Com o binding `PHOTOS` (R2) configurado, as fotos vão para o R2 em vez da tabela `files`.
 
 **Mudanças de status de um pet** (`status`): `Disponível → Em Processo` (pedido aprovado) `→ Adotado` (adoção concluída). Se o pedido for cancelado ou recusado depois da aprovação, o pet volta a `Disponível`.
 
@@ -81,12 +96,13 @@ Regras:
 
 ## Fluxo de dados
 - **TanStack Query** guarda o cache das leituras, com chaves por domínio (`['pets', 'publicados']`, `['pet', id]`, `['ong', ongId, 'solicitations']`). As mutations invalidam as chaves afetadas.
-- **Catálogo:** uma query busca os pets `publicado`, e os filtros, a ordenação e a busca rodam no cliente (`lib/filters.ts`), a partir da query string. Isso atende algumas centenas de pets; se crescer, o caminho é indexar em Algolia ou Typesense.
-- **Favoritos:** quando logado, ficam em `users/{uid}/favorites`; sem login, no `localStorage`. No login, os favoritos locais são copiados para a conta.
+- **Catálogo:** uma requisição busca os pets `publicado`, e os filtros, a ordenação e a busca rodam no cliente (`lib/filters.ts`), a partir da query string. Isso atende algumas centenas de pets; se crescer, o caminho é filtrar no SQL com paginação.
+- **Favoritos:** quando logado, ficam na tabela `favorites`; sem login, no `localStorage`. No login, os favoritos locais são copiados para a conta.
 - **Status de vacina:** `lib/vaccineStatus.ts` calcula, a partir de `proximoReforco` e da data de hoje, se está em dia, vence em até 30 dias ou está atrasada. A função tem testes unitários.
+- **Recuperação de senha:** ainda não há serviço de e-mail; a rota responde com orientação para falar com a equipe. A troca de e-mail é feita na hora, confirmando a senha atual.
 
 ## Ambiente
-- `.env` com `VITE_FIREBASE_*` (veja `.env.example`). Com `VITE_USE_EMULATORS=true`, o app conecta nos emulators locais.
-- `firebase.json` define as portas dos emulators: Auth 9099, Firestore 8080, Storage 9199 e UI 4000.
-- `scripts/seed.ts` usa o `firebase-admin` apontado para os emulators.
-- Não há índices compostos: todas as consultas usam igualdades simples ou ordenam por um único campo.
+- `DATABASE_URL`: no `.env` local e como **Secret** no Cloudflare Pages.
+- `wrangler.toml`: `nodejs_compat` (o driver `pg` usa sockets TCP do Workers) e o bloco opcional do R2.
+- Local: `npm run api` (Node + Hono em `:8787`) e `npm run dev` (Vite, com proxy de `/api`). `npm run preview:cf` roda o build no runtime da Cloudflare.
+- `scripts/migrate.ts` aplica `db/schema.sql`; `scripts/seed.ts` recria os dados de demonstração.

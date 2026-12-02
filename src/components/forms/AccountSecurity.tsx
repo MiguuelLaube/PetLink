@@ -59,12 +59,12 @@ export function AccountSecurity({ profile }: { profile: UserProfile }) {
           <Button type="submit" size="sm" loading={pw.isPending} className="justify-self-start">Alterar senha</Button>
         </form>
       </Card>
-      <Card title="Trocar e-mail" text={`Atual: ${profile.email}. Enviaremos um link de confirmação para o novo endereço.`}>
+      <Card title="Trocar e-mail" text={`Atual: ${profile.email}. Confirme com a sua senha atual.`}>
         <form
           noValidate
           onSubmit={m.handleSubmit((v) =>
             mail.mutate(v, {
-              onSuccess: () => { toast.success('Enviamos um link de confirmação para o novo e-mail.'); m.reset(); },
+              onSuccess: () => { toast.success('E-mail atualizado.'); m.reset(); },
               onError: (e) => toast.error(friendlyError(e)),
             }),
           )}
@@ -72,7 +72,7 @@ export function AccountSecurity({ profile }: { profile: UserProfile }) {
         >
           <Input label="Novo e-mail" type="email" autoComplete="email" error={m.formState.errors.email?.message} {...m.register('email')} />
           <Input label="Senha atual" type="password" autoComplete="current-password" error={m.formState.errors.current?.message} {...m.register('current')} />
-          <Button type="submit" size="sm" loading={mail.isPending} className="justify-self-start">Enviar link</Button>
+          <Button type="submit" size="sm" loading={mail.isPending} className="justify-self-start">Trocar e-mail</Button>
         </form>
       </Card>
     </div>

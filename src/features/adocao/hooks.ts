@@ -27,7 +27,7 @@ export function usePetHistory(id: string | undefined, enabled = true) {
   return useQuery({ queryKey: ['public', 'pet', id, 'history'], queryFn: () => listHistory(id!), enabled: !!id && enabled });
 }
 
-/** Favoritos: Firestore quando logado como adotante; localStorage caso contrário. */
+/** Favoritos: na conta quando logado como adotante; localStorage caso contrário. */
 export function useFavorites() {
   const { user, profile } = useAuth();
   const remote = user && profile?.role === 'user';

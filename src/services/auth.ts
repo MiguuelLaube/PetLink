@@ -1,78 +1,50 @@
-import {
-  createUserWithEmailAndPassword,
-  EmailAuthProvider,
-  onAuthStateChanged,
-  reauthenticateWithCredential,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-  updatePassword,
-  updateProfile,
-  verifyBeforeUpdateEmail,
-  type User,
-} from 'firebase/auth';
-import { doc, writeBatch } from 'firebase/firestore';
-import { auth, db } from './firebase';
-import { createAdopterProfile } from './users';
-import { slugId } from '@/lib/id';
-import type { OngProfileInput } from '@/schemas';
+import { api } from './api';
+import type { Ong, OngProfileInput, UserProfile } from '@/schemas';
 
-export const watchAuth = (cb: (u: User | null) => void) => onAuthStateChanged(auth, cb);
-
-export async function signIn(email: string, password: string) {
-  return signInWithEmailAndPassword(auth, email, password);
+export interface Session {
+  profile: UserProfile | null;
+  ong: Ong | null;
 }
 
-export const logout = () => signOut(auth);
+/** Avisa a tela quando alguém entra ou sai (nesta aba). */
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((fn) => fn());
+export function onAuthChange(fn: () => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+export const getSession = () => api<Session>('/auth/me');
+
+export async function signIn(email: string, password: string): Promise<Session> {
+  await api('/auth/login', { json: { email, password } });
+  emit();
+  return getSession();
+}
+
+export async function logout() {
+  await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+  emit();
+}
 
 export async function signUpAdopter(input: { name: string; email: string; phone: string; password: string }) {
-  const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
-  await updateProfile(cred.user, { displayName: input.name });
-  await createAdopterProfile({ uid: cred.user.uid, name: input.name, email: input.email, phone: input.phone });
-  return cred.user;
+  const out = await api<{ uid: string }>('/auth/signup', { json: input });
+  emit();
+  return out;
 }
 
-/** Cria a conta da ONG: usuário com role 'ong' + ONG pendente, no mesmo batch. */
+/** Cria a conta da ONG: usuário com role 'ong' + ONG pendente. */
 export async function signUpOng(input: OngProfileInput & { responsible: string; password: string }) {
-  const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
-  const uid = cred.user.uid;
-  const ongId = slugId(input.name);
-  const now = new Date().toISOString();
-  const { responsible, password: _pw, ...ong } = input;
-  void _pw;
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'ongs', ongId), { ...ong, ownerUid: uid, status: 'pendente', featured: false, createdAt: now });
-  batch.set(doc(db, 'users', uid), {
-    name: responsible,
-    email: input.email,
-    phone: input.phone,
-    role: 'ong',
-    ongId,
-    active: true,
-    createdAt: now,
-  });
-  await batch.commit();
-  await updateProfile(cred.user, { displayName: input.name });
-  return { uid, ongId };
+  const out = await api<{ uid: string; ongId: string }>('/auth/signup-ong', { json: input });
+  emit();
+  return out;
 }
 
-export const requestPasswordReset = (email: string) => sendPasswordResetEmail(auth, email);
+export const requestPasswordReset = (email: string) => api('/auth/reset', { json: { email } });
 
-async function reauth(currentPassword: string) {
-  const user = auth.currentUser;
-  if (!user?.email) throw new Error('Entre na sua conta de novo.');
-  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
-  return user;
-}
+export const changePassword = (current: string, next: string) => api('/auth/password', { json: { current, next } });
 
-export async function changePassword(currentPassword: string, newPassword: string) {
-  const user = await reauth(currentPassword);
-  await updatePassword(user, newPassword);
-}
-
-/** Envia verificação ao novo e-mail; a troca só vale depois do clique no link. */
-export async function changeEmail(currentPassword: string, newEmail: string) {
-  const user = await reauth(currentPassword);
-  await verifyBeforeUpdateEmail(user, newEmail);
-  // O perfil é sincronizado no próximo login, quando o e-mail do Auth já tiver mudado.
+export async function changeEmail(current: string, email: string) {
+  await api('/auth/email', { json: { current, email } });
+  emit();
 }

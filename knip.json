@@ -1,12 +1,15 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "functions/**/*.ts",
     "scripts/*.ts",
     "scripts/*.mjs",
     "tests/**/*.ts",
     "e2e/**/*.ts"
   ],
   "project": [
+    "server/**/*.ts",
+    "functions/**/*.ts",
     "src/**/*.{ts,tsx}",
     "scripts/**/*.{ts,mjs}",
     "tests/**/*.ts",

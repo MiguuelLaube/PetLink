@@ -1,9 +1,15 @@
 import { createContext, useContext } from 'react';
-import type { User } from 'firebase/auth';
 import type { Ong, UserProfile } from '@/schemas';
 
+/** Usuário logado (dados mínimos da sessão). */
+export interface SessionUser {
+  uid: string;
+  email: string;
+  name: string;
+}
+
 export interface AuthState {
-  user: User | null;
+  user: SessionUser | null;
   profile: UserProfile | null;
   ong: Ong | null;
   loading: boolean;

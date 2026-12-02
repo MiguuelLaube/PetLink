@@ -1,0 +1,11 @@
+name = "petlink"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Fotos no R2 (opcional). Sem este bloco, as fotos ficam no Postgres.
+# [[r2_buckets]]
+# binding = "PHOTOS"
+# bucket_name = "petlink-fotos"
+
+# DATABASE_URL é um segredo: configure no painel (Settings › Variables and Secrets), nunca aqui.

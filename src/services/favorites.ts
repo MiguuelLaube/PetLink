@@ -1,9 +1,7 @@
-import { collection, deleteDoc, doc, getDocs, setDoc, writeBatch } from 'firebase/firestore';
-import { db } from './firebase';
+import { api } from './api';
 import { readLocal, writeLocal } from '@/lib/storage';
 
 const LOCAL_KEY = 'petlink:favoritos';
-const favCol = (uid: string) => collection(db, 'users', uid, 'favorites');
 
 export function readLocalFavorites(): string[] {
   return readLocal<string[]>(LOCAL_KEY, []);
@@ -13,23 +11,16 @@ export function writeLocalFavorites(ids: string[]) {
   writeLocal(LOCAL_KEY, ids);
 }
 
-export async function listFavorites(uid: string): Promise<string[]> {
-  const snap = await getDocs(favCol(uid));
-  return snap.docs.map((d) => d.id);
-}
+export const listFavorites = (_uid: string) => api<string[]>('/me/favorites');
 
-export async function setFavorite(uid: string, petId: string, on: boolean) {
-  const ref = doc(db, 'users', uid, 'favorites', petId);
-  if (on) await setDoc(ref, { createdAt: new Date().toISOString() });
-  else await deleteDoc(ref);
+export async function setFavorite(_uid: string, petId: string, on: boolean) {
+  await api(`/me/favorites/${encodeURIComponent(petId)}`, { method: on ? 'PUT' : 'DELETE' });
 }
 
 /** Ao entrar, copia os favoritos feitos sem login para a conta. */
-export async function mergeLocalFavorites(uid: string) {
+export async function mergeLocalFavorites(_uid: string) {
   const local = readLocalFavorites();
   if (!local.length) return;
-  const batch = writeBatch(db);
-  local.forEach((id) => batch.set(doc(db, 'users', uid, 'favorites', id), { createdAt: new Date().toISOString() }));
-  await batch.commit();
+  await api('/me/favorites/merge', { json: { ids: local } });
   writeLocalFavorites([]);
 }

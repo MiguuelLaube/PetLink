@@ -3,40 +3,41 @@
 Plataforma pt-BR que conecta **ONGs**, **adotantes** e **administradores** para adoção responsável, lar temporário e doações.
 
 - **Front:** React 19, TypeScript, Vite 6, Tailwind CSS 4, React Router 7, TanStack Query, react-hook-form, zod, motion, lucide-react.
-- **Back:** Firebase (Auth, Firestore, Storage). A segurança fica nas Security Rules (`firestore.rules` e `storage.rules`).
-- **Documentação:** [`DESIGN.md`](DESIGN.md) (tokens e componentes) e [`ARCHITECTURE.md`](ARCHITECTURE.md) (rotas, dados, perfis e regras).
+- **Back:** API em [Hono](https://hono.dev) rodando no **Cloudflare Pages Functions** (`functions/` + `server/`), banco **Postgres no Neon**. Login com sessão em cookie `httpOnly`, senhas com PBKDF2. Fotos no Postgres ou, se configurado, no **Cloudflare R2**.
+- **Documentação:** [`DESIGN.md`](DESIGN.md) (tokens e componentes) e [`ARCHITECTURE.md`](ARCHITECTURE.md) (rotas, dados, perfis e permissões).
 
 ---
 
-## Rodar localmente (sem projeto Firebase real)
+## Rodar localmente
 
-Pré-requisitos: Node 20+ e Java 11+ (os emulators do Firebase usam Java).
+Pré-requisitos: Node 20+ e um Postgres. Pode ser o da sua máquina ou um banco de teste no Neon (crie um *branch* `dev` no painel do Neon e use a connection string dele).
 
 ```bash
 npm install
-cp .env.example .env          # já vem com VITE_USE_EMULATORS=true
+cp .env.example .env          # no Windows: Copy-Item .env.example .env
 ```
 
-Em um terminal, suba os emulators (Auth, Firestore e Storage):
+Ajuste `DATABASE_URL` no `.env`, crie as tabelas e coloque os dados de demonstração:
 
 ```bash
-npm run emulators
-```
-
-Em outro terminal, popule os dados de demonstração e suba o site:
-
-```bash
+npm run db:migrate
 npm run seed
+```
+
+Em um terminal, suba a API; em outro, o site:
+
+```bash
+npm run api
 npm run dev
 ```
 
-O site abre em http://localhost:5173 e a interface dos emulators em http://localhost:4000.
+O site abre em http://localhost:5173 e o Vite encaminha `/api` para a API em `:8787`.
 
-> O `npm run seed` **apaga e recria** todos os dados dos emulators. Ele recusa rodar fora de um projeto `demo-*`.
+> O `npm run seed` **apaga e recria** todos os dados. Em banco que não seja local, ele só roda com `SEED_FORCE=1`.
 
 ### Usuários de teste (somente local)
 
-Todos usam a senha `PetLink@2026`, válida só nos emulators.
+Todos usam a senha `PetLink@2026`. Use só em desenvolvimento.
 
 | Perfil | E-mail | O que dá para testar |
 |---|---|---|
@@ -58,53 +59,55 @@ O seed cria 16 animais (2 em análise, 1 adotado, 1 em processo; alguns com vaci
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | testes unitários (status de vacina, CNPJ, filtros do catálogo) |
-| `npm run test:rules` | testa as Security Rules com visitante, adotante, ONG e admin (precisa dos emulators rodando) |
-| `npm run e2e` | Playwright: fluxo completo de adoção, publicação pelo admin, lar temporário → pet, filtros na URL (precisa de emulators e de `npm run seed` antes) |
+| `npm run test:api` | testa as permissões da API com visitante, adotante, ONG e admin (precisa do Postgres local) |
+| `npm run e2e` | Playwright: fluxo completo de adoção, publicação pelo admin, lar temporário → pet, filtros na URL (sobe a API e o Vite sozinho; rode `npm run seed` antes) |
 | `npm run check:size` | falha se algum `.tsx` passar de 300 linhas |
 | `npm run check:graph` | `madge` (dependência circular) e `knip` (código morto) |
 | `npm run build` | typecheck e build de produção em `dist/` |
 
 ---
 
-## Publicar
+## Publicar (Neon + Cloudflare Pages)
 
-### 1. Criar o projeto no Firebase
+### 1. Banco no Neon
 
-1. Crie um projeto em https://console.firebase.google.com.
-2. Ative **Authentication › E-mail/senha**, o **Firestore** (modo produção) e o **Storage**.
-3. Em *Configurações do projeto › Seus apps*, registre um app Web e copie a configuração.
-4. Publique as regras e índices:
+1. Crie uma conta e um projeto em https://neon.tech (região mais próxima: *São Paulo* ou *US East*).
+2. Em **Connect**, copie a connection string **pooled** (`postgres://…-pooler…/neondb?sslmode=require`).
+3. No seu PC, crie as tabelas apontando para o Neon (PowerShell):
 
-```bash
-npx firebase login
+```powershell
+$env:DATABASE_URL="COLE_AQUI_A_CONNECTION_STRING"
 ```
 
-```bash
-npx firebase deploy --only firestore:rules,firestore:indexes,storage --project SEU_PROJECT_ID
+```powershell
+npm run db:migrate
 ```
 
-5. Crie o primeiro admin: cadastre-se pelo site como adotante e, no console do Firestore, mude `users/{seu uid}.role` para `admin`. Nenhuma regra permite que alguém vire admin pelo app.
+4. Opcional: para começar com os dados de demonstração, rode `$env:SEED_FORCE="1"` e depois `npm run seed`. **Troque as senhas de teste depois**, ou desative essas contas pelo painel do admin.
 
-### 2. Deploy do front na Vercel
-
-1. Importe o repositório na Vercel (framework **Vite**; build `npm run build`; saída `dist`).
-2. Em *Environment Variables*, preencha `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_APP_ID` e deixe `VITE_USE_EMULATORS=false`.
-3. Adicione o domínio da Vercel em *Authentication › Settings › Authorized domains* no Firebase.
-
-O `vercel.json` já traz o rewrite de SPA e cabeçalhos de segurança.
-
-### 2b. Deploy do front no Cloudflare Pages (alternativa à Vercel)
+### 2. Site e API no Cloudflare Pages
 
 1. No painel do Cloudflare: **Workers & Pages › Create › Pages › Connect to Git** e escolha o repositório `PetLink`.
 2. Framework **Vite**; build `npm run build`; saída `dist`.
-3. Em *Environment variables* (Production): `NODE_VERSION=20`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_APP_ID` e `VITE_USE_EMULATORS=false`.
-4. Depois do primeiro deploy, adicione `SEU-PROJETO.pages.dev` (e o domínio próprio, se houver) em Firebase › *Authentication › Settings › Authorized domains*.
+3. Em *Settings › Variables and Secrets* (Production), adicione:
+   - `NODE_VERSION` = `20` (texto);
+   - `DATABASE_URL` = a connection string do Neon (**tipo Secret**).
+4. Faça o deploy. O `wrangler.toml` já liga o `nodejs_compat` que a API precisa, e a pasta `functions/` vira a API em `/api/*`.
+5. Crie o primeiro admin: cadastre-se pelo site e rode no **SQL Editor** do Neon:
+
+```sql
+UPDATE users SET role = 'admin', data = data || '{"role":"admin"}' WHERE email = 'seu@email.com';
+```
+
+**Fotos no R2 (opcional, recomendado se houver muitas fotos):** crie um bucket R2 chamado `petlink-fotos`, descomente o bloco `[[r2_buckets]]` do `wrangler.toml` (binding `PHOTOS`) e faça push. Sem isso, as fotos ficam numa tabela do Postgres.
 
 Os arquivos `public/_redirects` (rotas da SPA) e `public/_headers` (segurança e cache) já vão no build. Cada push em `main` publica de novo.
 
+Para testar o build com o runtime da Cloudflare na sua máquina: `npm run preview:cf`.
+
 ### Pagamentos
 
-A doação é **simulada**: ela só grava um registro em `donations` com `status: "simulado"`. O ponto de integração com Pix, Mercado Pago ou Stripe está marcado com `// TODO PAGAMENTO:` em `src/services/content.ts`.
+A doação é **simulada**: ela só grava um registro em `donations` com `status: "simulado"`. O ponto de integração com Pix, Mercado Pago ou Stripe está marcado com `// TODO PAGAMENTO:` em `server/routes/content.ts`.
 
 ---
 
@@ -115,11 +118,14 @@ src/
   app/         router e providers
   components/  ui/, sections/, pets/, forms/, layout/  (só UI)
   features/    páginas e hooks por domínio (adocao, ongs, foster, auth, conta, ong-painel, admin, doacao, institucional)
-  services/    único ponto de acesso ao Firebase
+  services/    único ponto de acesso à API (fetch em /api)
   lib/         funções puras (vacinas, CNPJ, filtros, datas, SEO)
   schemas/     zod: tipos e validação
   styles/      tokens.css (@theme) e base.css
-scripts/       seed e verificações
+server/        API (Hono): rotas, sessão, acesso ao Postgres
+functions/     entrada do Cloudflare Pages Functions
+db/            schema.sql
+scripts/       migrate, seed e verificações
 tests/         unitários e regras
 e2e/           Playwright
 ```

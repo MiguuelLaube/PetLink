@@ -1,46 +1,36 @@
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
-import { db } from './firebase';
-import { withId } from './helpers';
-import { slugId } from '@/lib/id';
+import { api, apiOrNull } from './api';
 import type { DonationInput, NewsItem, Partner, Story } from '@/schemas';
 
 type ContentKind = 'partners' | 'news' | 'stories';
 type ContentMap = { partners: Partner; news: NewsItem; stories: Story };
 
-export async function listContent<K extends ContentKind>(kind: K): Promise<ContentMap[K][]> {
-  const snap = await getDocs(collection(db, kind));
-  const items = snap.docs.map((d) => withId<ContentMap[K]>(d));
-  if (kind === 'partners') return items;
-  return (items as Array<NewsItem | Story>).sort((a, b) => b.date.localeCompare(a.date)) as ContentMap[K][];
-}
+export const listContent = <K extends ContentKind>(kind: K) => api<ContentMap[K][]>(`/content/${kind}`);
 
-export async function getNews(id: string): Promise<NewsItem | null> {
-  const snap = await getDoc(doc(db, 'news', id));
-  return snap.exists() ? withId<NewsItem>(snap) : null;
-}
+export const getNews = (id: string) => apiOrNull<NewsItem>(`/content/news/${encodeURIComponent(id)}`);
 
 export async function saveContent<K extends ContentKind>(kind: K, data: Omit<ContentMap[K], 'id'>, id?: string) {
-  const docId = id ?? slugId(('title' in data ? data.title : 'name' in data ? data.name : 'item') as string);
-  await setDoc(doc(db, kind, docId), data);
-  return docId;
+  const out = await api<{ id: string }>(`/admin/content/${kind}${id ? `/${encodeURIComponent(id)}` : ''}`, {
+    method: 'PUT',
+    json: data,
+  });
+  return out.id;
 }
 
 export async function deleteContent(kind: ContentKind, id: string) {
-  await deleteDoc(doc(db, kind, id));
+  await api(`/admin/content/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-// TODO PAGAMENTO: integrar o gateway (Pix / Mercado Pago / Stripe) aqui.
-// Hoje a doação é só registrada como "simulado", sem cobrança.
+// A doação é simulada; o ponto de integração do pagamento está em server/routes/content.ts (TODO PAGAMENTO).
 export async function registerDonation(input: DonationInput) {
-  await addDoc(collection(db, 'donations'), { ...input, status: 'simulado', createdAt: new Date().toISOString() });
+  await api('/donations', { json: input });
 }
 
 export async function sendSponsorLead(data: { name: string; email: string; message: string }) {
-  await addDoc(collection(db, 'sponsorLeads'), { ...data, createdAt: new Date().toISOString() });
+  await api('/sponsor-leads', { json: data });
 }
 
 export async function sendContactMessage(data: { name: string; email: string; message: string }) {
-  await addDoc(collection(db, 'contactMessages'), { ...data, createdAt: new Date().toISOString() });
+  await api('/contact', { json: data });
 }
 
 export interface InboxItem {
@@ -54,7 +44,4 @@ export interface InboxItem {
 }
 
 /** Caixa de entrada do admin: doações simuladas, patrocinadores e mensagens de contato. */
-export async function listInbox(kind: 'donations' | 'sponsorLeads' | 'contactMessages'): Promise<InboxItem[]> {
-  const snap = await getDocs(collection(db, kind));
-  return snap.docs.map((d) => withId<InboxItem>(d)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
+export const listInbox = (kind: 'donations' | 'sponsorLeads' | 'contactMessages') => api<InboxItem[]>(`/admin/inbox/${kind}`);
