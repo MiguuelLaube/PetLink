@@ -77,7 +77,7 @@ export function PetForm({ open, onClose, pet, initial, initialPhotos, title, sav
         <div className="flex justify-between gap-3">
           <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : onClose())}>{step ? 'Voltar' : 'Cancelar'}</Button>
           {last ? (
-            <Button key="salvar" type="submit" form="form-pet" loading={saving} arrow>Salvar e enviar para análise</Button>
+            <Button key="salvar" type="submit" form="form-pet" loading={saving} arrow>Salvar ficha</Button>
           ) : (
             <Button key="continuar" onClick={next} arrow>Continuar</Button>
           )}

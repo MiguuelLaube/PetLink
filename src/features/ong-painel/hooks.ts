@@ -46,7 +46,7 @@ export interface PetFormSubmit {
   originFosterId?: string;
 }
 
-/** Envia as fotos novas e cria/atualiza o pet (sempre volta para "em análise"). */
+/** Envia as fotos novas e cria/atualiza o pet. Com a ONG aprovada, a ficha vai direto para o catálogo. */
 export function useSavePet() {
   const ctx = useOngCtx();
   const invalidate = useInvalidate();
@@ -61,7 +61,12 @@ export function useSavePet() {
       else await createPet(full, ctx.ong, actor, { originFosterId });
     },
     onSuccess: (_d, v) => {
-      toast.success(v.petId ? 'Alterações enviadas para análise.' : 'Pet cadastrado! Ele aparece no catálogo depois da aprovação da equipe PetLink.');
+      const live = ctx.ong.status === 'aprovada';
+      toast.success(
+        v.petId
+          ? live ? 'Alterações salvas.' : 'Alterações salvas. A ficha entra no catálogo quando a ONG for aprovada.'
+          : live ? 'Pet cadastrado e publicado no catálogo!' : 'Pet cadastrado! Ele entra no catálogo quando a ONG for aprovada.',
+      );
       invalidate();
     },
     onError: (e) => toast.error(friendlyError(e)),

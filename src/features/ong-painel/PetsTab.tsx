@@ -20,7 +20,7 @@ export function PetsTab({ pets, ong }: { pets: Pet[]; ong: Ong }) {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-text-muted">Todo pet novo ou editado fica <strong>Em análise</strong> até a aprovação da equipe PetLink.</p>
+        <p className="text-sm text-text-muted">Os pets que você cadastra entram <strong>direto no catálogo</strong>. A equipe PetLink pode ocultar uma ficha e avisar o motivo.</p>
         <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Cadastrar pet</Button>
       </div>
       {pets.length === 0 ? (

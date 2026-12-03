@@ -20,7 +20,7 @@ Navegador ──► React Router (rotas lazy)
 | Perfil | `users/{uid}.role` | Como nasce |
 |---|---|---|
 | Adotante | `user` | cadastro em `/cadastro` |
-| ONG | `ong` | cadastro em `/cadastro-ong`: cria `users` com `role: 'ong'` e `ongs/{id}` com `status: 'pendente'`. Só depois que o admin aprova é que os pets da ONG podem ser publicados. |
+| ONG | `ong` | cadastro em `/cadastro-ong`: cria `users` com `role: 'ong'` e `ongs/{id}` com `status: 'pendente'`. Ou o admin cria a conta em `/admin` › ONGs › Nova ONG (`POST /api/admin/ongs`), já com `status: 'aprovada'`. Os pets de uma ONG só aparecem no catálogo enquanto ela está aprovada. |
 | Admin | `admin` | criado pelo seed ou promovido por SQL no Neon. Nenhuma rota deixa o usuário se tornar admin. |
 
 O papel é decidido pela rota de cadastro (`/auth/signup` cria `user`; `/auth/signup-ong` cria `ong` com a ONG `pendente`, na mesma transação). O corpo da requisição nunca define o papel.
@@ -76,7 +76,7 @@ Cada tabela tem as colunas usadas em filtros e permissões (`status`, `ong_id`, 
 | `sessions` | só a API | login, logout, troca de senha |
 | `favorites` | o próprio usuário | o próprio usuário |
 | `ongs` | todos, se `aprovada`; o dono e o admin, sempre | o dono (sem mudar `status` nem CNPJ) e o admin |
-| `pets` | todos, se `publicado`; a ONG dona e o admin, sempre | a ONG dona (sempre grava `em_analise`) e o admin |
+| `pets` | todos, se `publicado`; a ONG dona e o admin, sempre | só a ONG dona cria e edita (publica direto se a ONG estiver aprovada); o admin só oculta, republica ou exclui |
 | `pet_history` | quem pode ler o pet | só a API, como efeito das ações |
 | `solicitations` | o adotante dono, a ONG do pet e o admin | o adotante cria e cancela; a ONG analisa, aprova, recusa e conclui |
 | `foster_requests` | quem relatou, as ONGs aprovadas (pendentes ou aceitos por ela) e o admin | o usuário cria; a ONG aceita, recusa ou promove |
@@ -89,7 +89,7 @@ Com o binding `PHOTOS` (R2) configurado, as fotos vão para o R2 em vez da tabel
 
 **Mudanças de status de um pet** (`status`): `Disponível → Em Processo` (pedido aprovado) `→ Adotado` (adoção concluída). Se o pedido for cancelado ou recusado depois da aprovação, o pet volta a `Disponível`.
 
-**Publicação** (`statusPublicacao`): `em_analise → publicado | recusado`. Só o admin muda. Qualquer edição da ONG volta para `em_analise`.
+**Publicação** (`statusPublicacao`): pet de ONG aprovada nasce `publicado`; de ONG pendente, nasce `em_analise` e vira `publicado` quando o admin aprova a ONG. O admin pode ocultar (`recusado`, rótulo "Oculto", com motivo) e publicar de novo. Se a ONG editar uma ficha oculta, ela volta para `em_analise` e o admin decide. O catálogo só mostra `publicado` de ONG `aprovada`. O admin não tem rota para criar ou editar pets.
 
 **Solicitação:** `pending → in_review → approved | rejected → completed | canceled`.
 

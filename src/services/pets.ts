@@ -20,7 +20,7 @@ interface Actor {
   uid: string;
 }
 
-/** Cadastra um pet da ONG. Sempre entra "em análise" até o admin aprovar. */
+/** Cadastra um pet da ONG. Com a ONG aprovada, já entra publicado. */
 export async function createPet(
   input: PetInput,
   _ong: { id: string; name: string },
@@ -31,7 +31,7 @@ export async function createPet(
   return id;
 }
 
-/** Edição pela ONG: volta para "em análise". */
+/** Edição pela ONG (continua publicada; se o admin tinha ocultado, volta para revisão). */
 export async function updatePet(id: string, input: PetInput, _ongName: string, _actor: Actor) {
   await api(`/ong/pets/${enc(id)}`, { method: 'PUT', json: { input } });
 }
@@ -44,7 +44,7 @@ export async function deletePet(id: string) {
   await api(`/pets/${enc(id)}`, { method: 'DELETE' });
 }
 
-/** Admin publica ou recusa um pet. */
+/** Admin (moderação) publica ou oculta um pet. */
 export async function reviewPet(id: string, decision: 'publicado' | 'recusado', _actor: Actor, reason?: string) {
   await api(`/admin/pets/${enc(id)}/review`, { json: { decision, reason } });
 }

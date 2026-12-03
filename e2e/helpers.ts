@@ -16,11 +16,11 @@ export async function skipSplash(page: Page) {
   await page.addInitScript(() => localStorage.setItem('petlink:splash-visto', 'true'));
 }
 
-export async function login(page: Page, email: string) {
+export async function login(page: Page, email: string, password = PASSWORD) {
   await page.goto('/entrar');
   const main = page.getByRole('main');
   await main.getByLabel('E-mail').fill(email);
-  await main.getByLabel('Senha').fill(PASSWORD);
+  await main.getByLabel('Senha').fill(password);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/\/entrar/);
 }

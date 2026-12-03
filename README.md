@@ -45,11 +45,18 @@ No banco local, todos usam a senha `PetLink@2026`. Num banco remoto (Neon), o se
 | Adotante 2 | `carla@petlink.local` | pedido pendente do Tomás e um relato de resgate |
 | ONG | `ong@petlink.local` | painel da **Amigos de Patas**: pets, candidatos, lar temporário e perfil |
 | ONGs 2–4 | `ong2@…`, `ong3@…`, `ong4@petlink.local` | a `ong4` é a **Lar das Patinhas**, ainda pendente de aprovação |
-| Admin | `admin@petlink.local` | aprovação de ONGs e pets, métricas, usuários, conteúdo e mensagens |
+| Admin | `admin@petlink.local` | cria e aprova ONGs, oculta pets, métricas, usuários, conteúdo e mensagens (não cadastra pets) |
 
-O seed cria 16 animais (2 em análise, 1 adotado, 1 em processo; alguns com vacina atrasada ou vencendo e com necessidades especiais), 4 ONGs, 4 parceiros, 3 notícias e 3 histórias. As datas de vacina são calculadas a partir do dia em que o seed roda.
+O seed cria 16 animais (2 da ONG pendente, que só entram no catálogo quando ela for aprovada, 1 adotado, 1 em processo; alguns com vacina atrasada ou vencendo e com necessidades especiais), 4 ONGs, 4 parceiros, 3 notícias e 3 histórias. As datas de vacina são calculadas a partir do dia em que o seed roda.
 
 > As histórias, notícias e parceiros do seed são **dados de demonstração**. Troque-os por conteúdo real (com autorização das famílias) pelo painel do admin antes de publicar.
+
+## Quem publica os animais
+
+- **A ONG cadastra os pets.** No painel da ONG (`/ong/painel` › Pets › Cadastrar pet) ela preenche a ficha, as vacinas e as fotos. Com a ONG aprovada, o pet entra **direto no catálogo**, sem esperar revisão.
+- **O admin cria as contas das ONGs.** Em `/admin` › ONGs › **Nova ONG**, o admin preenche os dados da ONG, o e-mail e uma senha inicial. A ONG já nasce aprovada; é só passar o e-mail e a senha para ela entrar. A ONG também pode se cadastrar sozinha em `/cadastro-ong` e esperar a aprovação.
+- **O admin não cadastra pets.** Ele modera: pode **ocultar** uma ficha do catálogo (com motivo, que a ONG vê no painel) e publicar de novo depois que a ONG corrigir.
+- Pets de ONG **pendente** ou **suspensa** não aparecem no catálogo. Quando o admin aprova a ONG, os pets que ela já tinha cadastrado são publicados.
 
 ---
 
@@ -60,7 +67,7 @@ O seed cria 16 animais (2 em análise, 1 adotado, 1 em processo; alguns com vaci
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | testes unitários (status de vacina, CNPJ, filtros do catálogo) |
 | `npm run test:api` | testa as permissões e todas as funções da API, rota por rota (precisa do Postgres local) |
-| `npm run e2e` | Playwright: fluxo completo de adoção, publicação pelo admin, lar temporário → pet, filtros na URL (sobe a API e o Vite sozinho; rode `npm run seed` antes) |
+| `npm run e2e` | Playwright: fluxo completo de adoção, ONG publicando direto, admin criando ONG e ocultando pet, lar temporário → pet, filtros na URL (sobe a API e o Vite sozinho; rode `npm run seed` antes) |
 | `npm run check:size` | falha se algum `.tsx` passar de 300 linhas |
 | `npm run check:graph` | `madge` (dependência circular) e `knip` (código morto) |
 | `npm run build` | typecheck e build de produção em `dist/` |

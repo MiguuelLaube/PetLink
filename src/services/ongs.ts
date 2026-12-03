@@ -17,3 +17,7 @@ export async function setOngStatus(id: string, status: OngStatus, motivoRecusa?:
 export async function setOngFeatured(id: string, featured: boolean) {
   await api(`/admin/ongs/${encodeURIComponent(id)}`, { method: 'PATCH', json: { featured } });
 }
+
+/** Admin cria a conta da ONG (login + perfil), já aprovada. */
+export const createOngByAdmin = (input: OngProfileInput & { responsible: string; password: string }) =>
+  api<{ uid: string; ongId: string }>('/admin/ongs', { json: input });

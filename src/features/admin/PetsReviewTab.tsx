@@ -11,7 +11,7 @@ import { PUBLICATION_LABEL } from '@/lib/status';
 import { useReviewPet } from './hooks';
 
 export function PetsReviewTab({ pets, ongs }: { pets: Pet[]; ongs: Ong[] }) {
-  const [filter, setFilter] = useState<string>('em_analise');
+  const [filter, setFilter] = useState<string>('todos');
   const [refusing, setRefusing] = useState<Pet | null>(null);
   const review = useReviewPet();
   const ongStatus = new Map(ongs.map((o) => [o.id, o.status]));
@@ -19,6 +19,10 @@ export function PetsReviewTab({ pets, ongs }: { pets: Pet[]; ongs: Ong[] }) {
 
   return (
     <>
+      <p className="mb-4 text-sm text-text-muted">
+        Quem cadastra os pets são as ONGs, e as fichas de ONGs aprovadas entram direto no catálogo. Aqui você modera: oculta uma ficha com motivo
+        ou publica de novo uma ficha corrigida.
+      </p>
       <label className="mb-5 inline-flex items-center gap-2 text-sm">
         <span className="font-semibold text-primary">Mostrar</span>
         <select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-10 rounded-full border border-line bg-white px-3">
@@ -27,7 +31,7 @@ export function PetsReviewTab({ pets, ongs }: { pets: Pet[]; ongs: Ong[] }) {
         </select>
       </label>
       {list.length === 0 ? (
-        <EmptyState title="Fila vazia" text="Nenhum pet com esse status agora." />
+        <EmptyState title="Nada por aqui" text="Nenhum pet com esse status agora." />
       ) : (
         <ul className="grid gap-3">
           {list.map((p) => {
@@ -49,7 +53,7 @@ export function PetsReviewTab({ pets, ongs }: { pets: Pet[]; ongs: Ong[] }) {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  {p.statusPublicacao !== 'recusado' && <Button size="sm" variant="ghost" onClick={() => setRefusing(p)}>Recusar</Button>}
+                  {p.statusPublicacao !== 'recusado' && <Button size="sm" variant="ghost" onClick={() => setRefusing(p)}>Ocultar</Button>}
                   {p.statusPublicacao !== 'publicado' && (
                     <Button size="sm" disabled={!ongOk} loading={review.isPending && review.variables?.id === p.id} onClick={() => review.mutate({ id: p.id, decision: 'publicado' })}>
                       Publicar
@@ -64,9 +68,9 @@ export function PetsReviewTab({ pets, ongs }: { pets: Pet[]; ongs: Ong[] }) {
       <ReasonModal
         open={!!refusing}
         onClose={() => setRefusing(null)}
-        title={`Recusar publicação de ${refusing?.name ?? ''}`}
-        description="A ONG vê o motivo e pode corrigir a ficha."
-        confirmLabel="Recusar publicação"
+        title={`Ocultar ${refusing?.name ?? ''} do catálogo`}
+        description="A ONG vê o motivo no painel. Se ela corrigir a ficha, ela volta para você revisar."
+        confirmLabel="Ocultar do catálogo"
         loading={review.isPending}
         onConfirm={(reason) => refusing && review.mutate({ id: refusing.id, decision: 'recusado', reason }, { onSuccess: () => setRefusing(null) })}
       />

@@ -173,17 +173,36 @@ describe('adoção completa', () => {
 });
 
 describe('painel da ONG', () => {
-  it('cadastra, edita, muda status e exclui pet; admin publica', async () => {
+  it('ONG aprovada publica o pet direto; edita, muda status e exclui', async () => {
     const id = ok(await call('/ong/pets', { json: { input: PET_INPUT }, cookie: ong })).id;
-    expect((await call(`/pets/${id}`)).status).toBe(404);
+    const pub = ok(await call(`/pets/${id}`));
+    expect(pub.statusPublicacao).toBe('publicado');
+    expect(ok(await call('/pets')).some((p: any) => p.id === id)).toBe(true);
     ok(await call(`/ong/pets/${id}`, { method: 'PUT', json: { input: { ...PET_INPUT, age: '4 meses' } }, cookie: ong }));
-    ok(await call(`/admin/pets/${id}/review`, { json: { decision: 'recusado', reason: 'Foto escura' }, cookie: admin }));
-    expect(ok(await call(`/pets/${id}`, { cookie: ong })).motivoRecusa).toBe('Foto escura');
-    ok(await call(`/admin/pets/${id}/review`, { json: { decision: 'publicado' }, cookie: admin }));
-    expect(ok(await call(`/pets/${id}`)).age).toBe('4 meses');
+    const edited = ok(await call(`/pets/${id}`));
+    expect([edited.age, edited.statusPublicacao]).toEqual(['4 meses', 'publicado']);
     ok(await call(`/ong/pets/${id}/status`, { method: 'PATCH', json: { status: 'Em Processo' }, cookie: ong }));
     ok(await call(`/pets/${id}`, { method: 'DELETE', cookie: ong }));
     expect((await call(`/pets/${id}`, { cookie: admin })).status).toBe(404);
+  });
+
+  it('admin oculta um pet; a edição da ONG volta para revisão e o admin republica', async () => {
+    const id = ok(await call('/ong/pets', { json: { input: PET_INPUT }, cookie: ong })).id;
+    ok(await call(`/admin/pets/${id}/review`, { json: { decision: 'recusado', reason: 'Foto escura' }, cookie: admin }));
+    expect((await call(`/pets/${id}`)).status).toBe(404);
+    expect(ok(await call(`/pets/${id}`, { cookie: ong })).motivoRecusa).toBe('Foto escura');
+    ok(await call(`/ong/pets/${id}`, { method: 'PUT', json: { input: PET_INPUT }, cookie: ong }));
+    expect(ok(await call(`/pets/${id}`, { cookie: ong })).statusPublicacao).toBe('em_analise');
+    expect((await call(`/pets/${id}`)).status).toBe(404);
+    ok(await call(`/admin/pets/${id}/review`, { json: { decision: 'publicado' }, cookie: admin }));
+    expect(ok(await call(`/pets/${id}`)).statusPublicacao).toBe('publicado');
+  });
+
+  it('admin não cadastra nem edita pets', async () => {
+    expect((await call('/ong/pets', { json: { input: PET_INPUT }, cookie: admin })).status).toBe(403);
+    const pet = ok(await call('/pets'))[0];
+    expect((await call(`/ong/pets/${pet.id}`, { method: 'PUT', json: { input: PET_INPUT }, cookie: admin })).status).toBe(403);
+    expect((await call(`/ong/pets/${pet.id}/status`, { method: 'PATCH', json: { status: 'Adotado' }, cookie: admin })).status).toBe(403);
   });
 
   it('edita o perfil da ONG', async () => {
@@ -240,6 +259,49 @@ describe('cadastro de ONG e admin', () => {
     expect(ok(await call('/ongs')).find((o: any) => o.id === ongId).featured).toBe(true);
     ok(await call(`/admin/ongs/${ongId}`, { method: 'PATCH', json: { status: 'recusada', motivoRecusa: 'Documentação' }, cookie: admin }));
     expect(ok(await call('/admin/ongs', { cookie: admin })).find((o: any) => o.id === ongId).motivoRecusa).toBe('Documentação');
+  });
+
+  it('admin cria a conta da ONG; ela entra e publica pets na hora', async () => {
+    const created = ok(
+      await call('/admin/ongs', {
+        cookie: admin,
+        json: {
+          name: 'Amor de Bicho', cnpj: '11.444.777/0001-61', email: 'contato@amordebicho.org', phone: '(31) 98888-7777',
+          address: 'Av. Central, 500', city: 'Belo Horizonte', state: 'MG',
+          description: 'ONG de proteção animal com abrigo próprio e feiras mensais de adoção.', logoUrl: '',
+          responsible: 'Lucas Teste', password: 'Ong12345',
+        },
+      }),
+    );
+    expect(ok(await call(`/ongs/${created.ongId}`)).status).toBe('aprovada');
+    expect((await call('/admin/ongs', { cookie: ong, json: {} })).status).toBe(403);
+    expect((await call('/admin/ongs', { cookie: admin, json: { name: 'x' } })).status).toBe(400);
+    const nova = await login('contato@amordebicho.org', 'Ong12345');
+    const me = ok(await call('/auth/me', { cookie: nova }));
+    expect([me.profile.role, me.ong.id]).toEqual(['ong', created.ongId]);
+    const petId = ok(await call('/ong/pets', { json: { input: { ...PET_INPUT, name: 'Paçoca' } }, cookie: nova })).id;
+    expect(ok(await call(`/pets/${petId}`)).ongId).toBe(created.ongId);
+    expect((await call('/admin/ongs', { cookie: admin, json: { ...created, name: 'Outra', cnpj: '11.444.777/0001-61', email: 'contato@amordebicho.org', phone: '(31) 98888-7777', address: 'Av. Central, 500', city: 'BH', state: 'MG', description: 'Descrição com mais de trinta caracteres para passar.', responsible: 'Fulano', password: 'Ong12345' } })).status).toBe(409);
+  });
+
+  it('ONG pendente: pets esperam; ao aprovar a ONG eles entram; ao suspender, saem do catálogo', async () => {
+    const r = await call('/auth/signup-ong', {
+      json: {
+        name: 'Focinhos Felizes', cnpj: '11.222.333/0001-81', email: 'focinhos@ong.org', phone: '(51) 99999-1111',
+        address: 'Rua das Acácias, 10', city: 'Pelotas', state: 'RS',
+        description: 'Grupo de voluntários que resgata cães e gatos de rua na cidade.', logoUrl: '',
+        responsible: 'Rita Teste', password: 'Senha1234',
+      },
+    });
+    const { ongId } = ok(r);
+    const petId = ok(await call('/ong/pets', { json: { input: { ...PET_INPUT, name: 'Nina' } }, cookie: r.cookie! })).id;
+    expect(ok(await call(`/pets/${petId}`, { cookie: r.cookie! })).statusPublicacao).toBe('em_analise');
+    expect((await call(`/pets/${petId}`)).status).toBe(404);
+    ok(await call(`/admin/ongs/${ongId}`, { method: 'PATCH', json: { status: 'aprovada' }, cookie: admin }));
+    expect(ok(await call(`/pets/${petId}`)).statusPublicacao).toBe('publicado');
+    ok(await call(`/admin/ongs/${ongId}`, { method: 'PATCH', json: { status: 'recusada', motivoRecusa: 'Suspensa' }, cookie: admin }));
+    expect((await call(`/pets/${petId}`)).status).toBe(404);
+    expect(ok(await call('/pets')).some((p: any) => p.id === petId)).toBe(false);
   });
 
   it('usuários, pets, pedidos e conteúdo', async () => {

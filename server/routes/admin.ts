@@ -4,6 +4,7 @@ import { requireUser } from '../auth';
 import { HttpError, nowIso, patch, selectMany, selectOne, tx } from '../db';
 import { addHistory } from '../domain';
 import { isKind } from './content';
+import { createOngAccount, ongSignupSchema } from './auth';
 import { newsSchema, partnerSchema, storySchema, type Ong, type Pet, type Solicitation, type UserProfile } from '../../src/schemas';
 import { slugId } from '../../src/lib/id';
 
@@ -39,6 +40,14 @@ export function adminRoutes(app: App) {
     db(c, async (sql) => c.json(await selectMany<Ong>(sql, 'SELECT id, data FROM ongs ORDER BY created_at DESC'))),
   );
 
+  /** O admin cria a conta da ONG (login + perfil), já aprovada para publicar pets. */
+  app.post('/admin/ongs', (c) =>
+    db(c, async (sql) => {
+      const input = await body(c, ongSignupSchema);
+      return c.json(await createOngAccount(sql, input, 'aprovada'));
+    }),
+  );
+
   app.patch('/admin/ongs/:id', (c) =>
     db(c, async (sql) => {
       const data = await body(
@@ -55,7 +64,28 @@ export function adminRoutes(app: App) {
         upd.status = data.status;
         upd.motivoRecusa = data.status === 'recusada' ? data.motivoRecusa ?? '' : null;
       }
-      await patch(sql, 'ongs', c.req.param('id'), upd);
+      const ongId = c.req.param('id');
+      await tx(sql, async () => {
+        await patch(sql, 'ongs', ongId, upd);
+        // ONG aprovada: os pets que esperavam a aprovação entram no catálogo.
+        if (data.status === 'aprovada') {
+          const waiting = await selectMany<Pet>(
+            sql,
+            "SELECT id, data FROM pets WHERE ong_id = $1 AND status_publicacao = 'em_analise'",
+            [ongId],
+          );
+          for (const pet of waiting) {
+            await patch(sql, 'pets', pet.id, { statusPublicacao: 'publicado', updatedAt: nowIso() });
+            await addHistory(sql, pet.id, {
+              type: 'publicacao',
+              title: 'Publicado no catálogo',
+              description: 'A ONG foi aprovada pela equipe PetLink e a ficha entrou no catálogo.',
+              actorName: 'Equipe PetLink',
+              actorRole: 'admin',
+            });
+          }
+        }
+      });
       return c.json({ ok: true });
     }),
   );

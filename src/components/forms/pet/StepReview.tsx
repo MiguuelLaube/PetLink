@@ -16,8 +16,8 @@ export function StepReview({ form, photos }: { form: PetFormApi; photos: number 
   ];
   return (
     <div className="grid gap-4">
-      <p role="note" className="rounded-card bg-warning-soft p-4 text-sm font-medium text-warning">
-        Ao salvar, a ficha fica <strong>Em análise</strong> e só aparece no catálogo depois que a equipe PetLink aprovar.
+      <p role="note" className="rounded-card bg-peach-soft p-4 text-sm font-medium text-primary">
+        Ao salvar, a ficha vai <strong>direto para o catálogo</strong>. Se a sua ONG ainda estiver em validação, ela entra quando a ONG for aprovada.
       </p>
       <dl className="divide-y divide-line rounded-card bg-white">
         {rows.map(([k, val]) => (

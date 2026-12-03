@@ -22,7 +22,8 @@ export function solicitationRoutes(app: App) {
       const u = await requireUser(c, sql, 'user');
       const { petId, form } = await body(c, z.object({ petId: z.string(), form: adoptionQuestionnaireSchema }));
       const pet = await selectOne<Pet>(sql, 'pets', petId);
-      if (!pet || pet.statusPublicacao !== 'publicado') throw new HttpError(404, 'Pet não encontrado.');
+      const ongOk = pet && (await sql.query("SELECT 1 FROM ongs WHERE id = $1 AND status = 'aprovada'", [pet.ongId])).rowCount;
+      if (!pet || pet.statusPublicacao !== 'publicado' || !ongOk) throw new HttpError(404, 'Pet não encontrado.');
       if (pet.status === 'Adotado') throw new HttpError(409, `${pet.name} já foi adotado(a).`);
       const dup = await sql.query(
         'SELECT 1 FROM solicitations WHERE pet_id = $1 AND adopter_uid = $2 AND status = ANY($3)',

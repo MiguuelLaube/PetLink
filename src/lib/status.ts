@@ -20,7 +20,7 @@ export const FOSTER_LABEL: Record<FosterStatus, { label: string; tone: Tone }> =
 export const PUBLICATION_LABEL: Record<PublicationStatus, { label: string; tone: Tone }> = {
   em_analise: { label: 'Em análise', tone: 'warning' },
   publicado: { label: 'Publicado', tone: 'success' },
-  recusado: { label: 'Recusado', tone: 'danger' },
+  recusado: { label: 'Oculto', tone: 'danger' },
 };
 
 export const ONG_STATUS_LABEL: Record<OngStatus, { label: string; tone: Tone }> = {

@@ -12,7 +12,28 @@ const adopterSchema = z.object({
   password: passwordSchema,
 });
 
-const ongSignupSchema = ongProfileSchema.extend({ responsible: z.string().trim().min(3), password: passwordSchema });
+export const ongSignupSchema = ongProfileSchema.extend({ responsible: z.string().trim().min(3), password: passwordSchema });
+
+/** Cria o usuário 'ong' e a ONG juntos. Usado no cadastro público (pendente) e pelo admin (aprovada). */
+export async function createOngAccount(
+  sql: import('../db').Sql,
+  input: z.output<typeof ongSignupSchema>,
+  status: 'pendente' | 'aprovada',
+) {
+  const { responsible, password, ...ong } = input;
+  await emailTaken(sql, ong.email);
+  const uid = newId();
+  const ongId = slugId(ong.name);
+  const hash = await hashPassword(password);
+  const now = nowIso();
+  await tx(sql, async () => {
+    await insert(sql, 'users', uid, {
+      name: responsible, email: ong.email, phone: ong.phone, role: 'ong', ongId, active: true, createdAt: now,
+    }, { password_hash: hash });
+    await insert(sql, 'ongs', ongId, { ...ong, ownerUid: uid, status, featured: false, createdAt: now });
+  });
+  return { uid, ongId };
+}
 
 async function emailTaken(sql: import('../db').Sql, email: string) {
   const r = await sql.query('SELECT 1 FROM users WHERE email = $1', [email]);
@@ -64,23 +85,13 @@ export function authRoutes(app: App) {
     }),
   );
 
-  /** Conta da ONG: usuário 'ong' + ONG pendente, juntos. */
+  /** Conta da ONG feita pela própria ONG: nasce pendente até o admin aprovar. */
   app.post('/auth/signup-ong', (c) =>
     db(c, async (sql) => {
-      const { responsible, password, ...ong } = await body(c, ongSignupSchema);
-      await emailTaken(sql, ong.email);
-      const uid = newId();
-      const ongId = slugId(ong.name);
-      const hash = await hashPassword(password);
-      const now = nowIso();
-      await tx(sql, async () => {
-        await insert(sql, 'users', uid, {
-          name: responsible, email: ong.email, phone: ong.phone, role: 'ong', ongId, active: true, createdAt: now,
-        }, { password_hash: hash });
-        await insert(sql, 'ongs', ongId, { ...ong, ownerUid: uid, status: 'pendente', featured: false, createdAt: now });
-      });
-      await startSession(c, sql, uid);
-      return c.json({ uid, ongId });
+      const input = await body(c, ongSignupSchema);
+      const out = await createOngAccount(sql, input, 'pendente');
+      await startSession(c, sql, out.uid);
+      return c.json(out);
     }),
   );
 

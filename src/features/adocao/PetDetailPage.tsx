@@ -77,7 +77,7 @@ function PetDetail({ pet }: { pet: Pet }) {
 
       {pet.statusPublicacao !== 'publicado' && (
         <p role="status" className="mt-4 rounded-card bg-warning-soft p-4 text-sm font-medium text-warning">
-          {pet.statusPublicacao === 'em_analise' ? 'Esta ficha está em análise e ainda não aparece no catálogo.' : `Publicação recusada: ${pet.motivoRecusa ?? ''}`}
+          {pet.statusPublicacao === 'em_analise' ? 'Esta ficha está em análise e ainda não aparece no catálogo.' : `Ficha oculta pela equipe PetLink: ${pet.motivoRecusa ?? ''}`}
         </p>
       )}
 

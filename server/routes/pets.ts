@@ -11,11 +11,18 @@ import { todayIso } from '../../src/lib/dates';
 async function visiblePet(c: Parameters<typeof currentUser>[0], sql: Sql, id: string) {
   const pet = await selectOne<Pet>(sql, 'pets', id);
   if (!pet) return null;
-  if (pet.statusPublicacao === 'publicado') return pet;
+  if (pet.statusPublicacao === 'publicado' && (await ongApproved(sql, pet.ongId))) return pet;
   const u = await currentUser(c, sql);
   if (u?.role === 'admin' || (u?.role === 'ong' && u.ongId === pet.ongId)) return pet;
   return null;
 }
+
+async function ongApproved(sql: Sql, ongId: string) {
+  return !!(await sql.query("SELECT 1 FROM ongs WHERE id = $1 AND status = 'aprovada'", [ongId])).rowCount;
+}
+
+/** Só aparece no catálogo: pet publicado de ONG aprovada (ONG suspensa some do catálogo). */
+const PUBLIC = "p.status_publicacao = 'publicado' AND EXISTS (SELECT 1 FROM ongs o WHERE o.id = p.ong_id AND o.status = 'aprovada')";
 
 /** Pet da ONG logada, ou 404. */
 async function ownPet(c: Parameters<typeof currentUser>[0], sql: Sql, id: string) {
@@ -28,7 +35,7 @@ async function ownPet(c: Parameters<typeof currentUser>[0], sql: Sql, id: string
 export function petRoutes(app: App) {
   app.get('/pets', (c) =>
     db(c, async (sql) =>
-      c.json(await selectMany<Pet>(sql, "SELECT id, data FROM pets WHERE status_publicacao = 'publicado' ORDER BY created_at DESC")),
+      c.json(await selectMany<Pet>(sql, `SELECT p.id, p.data FROM pets p WHERE ${PUBLIC} ORDER BY p.created_at DESC`)),
     ),
   );
 
@@ -40,8 +47,8 @@ export function petRoutes(app: App) {
         const u = await currentUser(c, sql);
         all = u?.role === 'admin' || (u?.role === 'ong' && u.ongId === ongId);
       }
-      const where = all ? 'ong_id = $1' : "ong_id = $1 AND status_publicacao = 'publicado'";
-      return c.json(await selectMany<Pet>(sql, `SELECT id, data FROM pets WHERE ${where} ORDER BY created_at DESC`, [ongId]));
+      const where = all ? 'p.ong_id = $1' : `p.ong_id = $1 AND ${PUBLIC}`;
+      return c.json(await selectMany<Pet>(sql, `SELECT p.id, p.data FROM pets p WHERE ${where} ORDER BY p.created_at DESC`, [ongId]));
     }),
   );
 
@@ -63,7 +70,10 @@ export function petRoutes(app: App) {
     }),
   );
 
-  /** Cadastro pela ONG: sempre entra "em análise". */
+  /**
+   * Cadastro pela ONG: se a ONG já foi aprovada, o pet vai direto para o catálogo.
+   * ONG ainda pendente: o pet fica "em análise" e é publicado quando o admin aprovar a ONG.
+   */
   app.post('/ong/pets', (c) =>
     db(c, async (sql) => {
       const { user, ong } = await requireOng(c, sql);
@@ -80,13 +90,14 @@ export function petRoutes(app: App) {
       }
       const id = slugId(input.name);
       const now = nowIso();
+      const publish = ong.status === 'aprovada';
       await tx(sql, async () => {
         await insert(sql, 'pets', id, {
           ...input,
           ongId: ong.id,
           ongName: ong.name,
           status: 'Disponível',
-          statusPublicacao: 'em_analise',
+          statusPublicacao: publish ? 'publicado' : 'em_analise',
           motivoRecusa: null,
           entryDate: todayIso(),
           createdAt: now,
@@ -98,7 +109,7 @@ export function petRoutes(app: App) {
           title: originFosterId ? 'Resgatado e acolhido' : 'Cadastrado pela ONG',
           description: originFosterId
             ? `${input.name} chegou por um pedido de lar temporário e foi acolhido(a) pela ${ong.name}.`
-            : `${input.name} foi cadastrado(a) pela ${ong.name} e aguarda análise.`,
+            : `${input.name} foi cadastrado(a) pela ${ong.name}${publish ? ' e já está no catálogo' : ' e aguarda a aprovação da ONG'}.`,
           actorName: ong.name,
           actorRole: 'ong',
           actorUid: user.uid,
@@ -109,17 +120,24 @@ export function petRoutes(app: App) {
     }),
   );
 
-  /** Edição pela ONG: volta para "em análise". */
+  /**
+   * Edição pela ONG: com a ONG aprovada, a ficha continua (ou volta a ficar) publicada.
+   * Se o admin tinha ocultado o pet, a edição volta para "em análise" e o admin decide.
+   */
   app.put('/ong/pets/:id', (c) =>
     db(c, async (sql) => {
       const { user, ong, pet } = await ownPet(c, sql, c.req.param('id'));
       const { input } = await body(c, z.object({ input: petInputSchema }));
+      const next = pet.statusPublicacao === 'recusado' || ong.status !== 'aprovada' ? 'em_analise' : 'publicado';
       await tx(sql, async () => {
-        await patch(sql, 'pets', pet.id, { ...input, statusPublicacao: 'em_analise', motivoRecusa: null, updatedAt: nowIso() });
+        await patch(sql, 'pets', pet.id, { ...input, statusPublicacao: next, motivoRecusa: null, updatedAt: nowIso() });
         await addHistory(sql, pet.id, {
           type: 'edicao_dados',
           title: 'Dados atualizados',
-          description: 'A ONG atualizou a ficha. As mudanças passam por nova análise antes de aparecer no catálogo.',
+          description:
+            next === 'publicado'
+              ? 'A ONG atualizou a ficha.'
+              : 'A ONG atualizou a ficha. Ela volta ao catálogo depois da revisão da equipe PetLink.',
           actorName: ong.name,
           actorRole: 'ong',
           actorUid: user.uid,
