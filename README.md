@@ -3,7 +3,7 @@
 Plataforma pt-BR que conecta **ONGs**, **adotantes** e **administradores** para adoção responsável, lar temporário e doações.
 
 - **Front:** React 19, TypeScript, Vite 6, Tailwind CSS 4, React Router 7, TanStack Query, react-hook-form, zod, motion, lucide-react.
-- **Back:** API em [Hono](https://hono.dev) rodando no **Cloudflare Pages Functions** (`functions/` + `server/`), banco **Postgres no Neon**. Login com sessão em cookie `httpOnly`, senhas com PBKDF2. Fotos no Postgres ou, se configurado, no **Cloudflare R2**.
+- **Back:** API em [Hono](https://hono.dev) rodando no **Cloudflare Workers** (`server/`, com os arquivos estáticos do site no mesmo Worker), banco **Postgres no Neon**. Login com sessão em cookie `httpOnly`, senhas com PBKDF2. Fotos no Postgres ou, se configurado, no **Cloudflare R2**.
 - **Documentação:** [`DESIGN.md`](DESIGN.md) (tokens e componentes) e [`ARCHITECTURE.md`](ARCHITECTURE.md) (rotas, dados, perfis e permissões).
 
 ---
@@ -85,14 +85,12 @@ npm run db:migrate
 
 4. Opcional: para começar com os dados de demonstração, rode `$env:SEED_FORCE="1"` e depois `npm run seed`. **Troque as senhas de teste depois**, ou desative essas contas pelo painel do admin.
 
-### 2. Site e API no Cloudflare Pages
+### 2. Site e API no Cloudflare (Workers)
 
-1. No painel do Cloudflare: **Workers & Pages › Create › Pages › Connect to Git** e escolha o repositório `PetLink`.
-2. Framework **Vite**; build `npm run build`; saída `dist`.
-3. Em *Settings › Variables and Secrets* (Production), adicione:
-   - `NODE_VERSION` = `20` (texto);
-   - `DATABASE_URL` = a connection string do Neon (**tipo Secret**).
-4. Faça o deploy. O `wrangler.toml` já liga o `nodejs_compat` que a API precisa, e a pasta `functions/` vira a API em `/api/*`.
+1. No painel do Cloudflare: **Workers & Pages › Create › Import a repository** e escolha `PetLink`.
+2. Build command `npm run build`; deploy command `npx wrangler deploy` (o padrão).
+3. Faça o primeiro deploy. Depois, em *Settings › Variables and Secrets*, adicione `DATABASE_URL` (tipo **Secret**) com a connection string do Neon e rode o deploy de novo.
+4. O `wrangler.toml` já define tudo: o site (`dist/`) é servido como arquivos estáticos em modo SPA, e só `/api/*` passa pelo Worker (`server/worker.ts`), com `nodejs_compat` para o driver `pg`.
 5. Crie o primeiro admin: cadastre-se pelo site e rode no **SQL Editor** do Neon:
 
 ```sql
@@ -101,7 +99,7 @@ UPDATE users SET role = 'admin', data = data || '{"role":"admin"}' WHERE email =
 
 **Fotos no R2 (opcional, recomendado se houver muitas fotos):** crie um bucket R2 chamado `petlink-fotos`, descomente o bloco `[[r2_buckets]]` do `wrangler.toml` (binding `PHOTOS`) e faça push. Sem isso, as fotos ficam numa tabela do Postgres.
 
-Os arquivos `public/_redirects` (rotas da SPA) e `public/_headers` (segurança e cache) já vão no build. Cada push em `main` publica de novo.
+O arquivo `public/_headers` (segurança e cache) já vai no build. Cada push em `main` publica de novo.
 
 Para testar o build com o runtime da Cloudflare na sua máquina: `npm run preview:cf`.
 
@@ -123,7 +121,6 @@ src/
   schemas/     zod: tipos e validação
   styles/      tokens.css (@theme) e base.css
 server/        API (Hono): rotas, sessão, acesso ao Postgres
-functions/     entrada do Cloudflare Pages Functions
 db/            schema.sql
 scripts/       migrate, seed e verificações
 tests/         unitários e regras

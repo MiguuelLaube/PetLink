@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — PetLink
 
 ## Visão geral
-O PetLink é uma SPA em React 19, TypeScript e Vite, publicada no **Cloudflare Pages**. A API fica no mesmo deploy, em **Pages Functions** (`functions/api/[[route]].ts` → `server/app.ts`, com Hono), e o banco é um **Postgres no Neon**. Toda permissão é checada na API: o navegador nunca fala direto com o banco.
+O PetLink é uma SPA em React 19, TypeScript e Vite, publicada num **Cloudflare Worker** com arquivos estáticos. A API fica no mesmo Worker (`server/worker.ts` → `server/app.ts`, com Hono; só `/api/*` passa por ele), e o banco é um **Postgres no Neon**. Toda permissão é checada na API: o navegador nunca fala direto com o banco.
 
 ```
 Navegador ──► React Router (rotas lazy)
@@ -10,7 +10,7 @@ Navegador ──► React Router (rotas lazy)
                  ├─ features/<domínio>/ (páginas + hooks TanStack Query)
                  │        │
                  │        ▼
-                 └─ services/ ──fetch /api──► Pages Functions (Hono, server/)
+                 └─ services/ ──fetch /api──► Worker (Hono, server/)
                                                  │  sessão + checagem de perfil
                                                  ▼
                                           Postgres (Neon)   R2 (fotos, opcional)
@@ -60,7 +60,6 @@ server/
   db.ts         conexão (pg), transação, insert/patch genéricos
   domain.ts     histórico e notificações
   routes/       auth, me, pets, ongs, solicitations, foster, content, admin, files
-functions/api/  entrada do Cloudflare Pages Functions
 db/schema.sql   tabelas (idempotente)
 ```
 Regras:
@@ -102,7 +101,7 @@ Com o binding `PHOTOS` (R2) configurado, as fotos vão para o R2 em vez da tabel
 - **Recuperação de senha:** ainda não há serviço de e-mail; a rota responde com orientação para falar com a equipe. A troca de e-mail é feita na hora, confirmando a senha atual.
 
 ## Ambiente
-- `DATABASE_URL`: no `.env` local e como **Secret** no Cloudflare Pages.
-- `wrangler.toml`: `nodejs_compat` (o driver `pg` usa sockets TCP do Workers) e o bloco opcional do R2.
+- `DATABASE_URL`: no `.env` local e como **Secret** no Cloudflare (Secret do Worker).
+- `wrangler.toml`: Worker + `[assets]` em modo SPA, `nodejs_compat` (o driver `pg` usa sockets TCP do Workers) e o bloco opcional do R2.
 - Local: `npm run api` (Node + Hono em `:8787`) e `npm run dev` (Vite, com proxy de `/api`). `npm run preview:cf` roda o build no runtime da Cloudflare.
 - `scripts/migrate.ts` aplica `db/schema.sql`; `scripts/seed.ts` recria os dados de demonstração.

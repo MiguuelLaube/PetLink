@@ -16,7 +16,7 @@
     "api": "tsx watch server/dev.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "test:api": "vitest run tests/api.test.ts",
-    "preview:cf": "npm run build && wrangler pages dev dist --binding DATABASE_URL=postgres://petlink:petlink@127.0.0.1:5432/petlink"
+    "preview:cf": "npm run build && wrangler dev --var DATABASE_URL:postgres://petlink:petlink@127.0.0.1:5432/petlink"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",

@@ -1,7 +1,14 @@
 name = "petlink"
-pages_build_output_dir = "dist"
+main = "server/worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+
+# Site (build do Vite) servido como arquivos estáticos; só /api/* passa pelo Worker.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
 
 # Fotos no R2 (opcional). Sem este bloco, as fotos ficam no Postgres.
 # [[r2_buckets]]
