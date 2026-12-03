@@ -3,6 +3,7 @@
  * Uso local: `npm run db:migrate && npm run seed`.
  * Em um banco remoto (Neon) só roda com SEED_FORCE=1, e as senhas abaixo ficam valendo: troque-as depois.
  */
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { insert } from '../server/db';
 import { hashPassword } from '../server/auth';
@@ -26,6 +27,12 @@ if (!isLocal && process.env.SEED_FORCE !== '1') {
   process.exit(1);
 }
 
+// No banco local, todos usam a senha de teste. Fora dele, uma senha forte gerada agora
+// (ou SEED_PASSWORD, se definida), mostrada só no seu terminal.
+const PASSWORD = isLocal
+  ? LOCAL_PASSWORD
+  : process.env.SEED_PASSWORD || `Pl${randomBytes(12).toString('base64url')}7a`;
+
 const db = new pg.Client({ connectionString: url });
 const iso = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
 let histN = 0;
@@ -37,7 +44,7 @@ async function main() {
     'TRUNCATE users, sessions, ongs, pets, pet_history, solicitations, foster_requests, notifications, favorites, content, inbox, files CASCADE',
   );
   const uids: Record<string, string> = {};
-  const hash = await hashPassword(LOCAL_PASSWORD);
+  const hash = await hashPassword(PASSWORD);
 
   for (const u of USERS) {
     uids[u.key] = `u-${u.key}`;
@@ -112,7 +119,11 @@ async function main() {
   }
 
   console.log(`Seed concluído: ${USERS.length} usuários, ${ONGS.length} ONGs, ${PETS.length} pets.`);
-  console.log(`Logins locais (senha ${LOCAL_PASSWORD}): adotante@petlink.local, ong@petlink.local, admin@petlink.local`);
+  console.log('');
+  console.log('Logins (todos com a mesma senha):');
+  for (const u of USERS) console.log(`  ${u.role.padEnd(5)}  ${u.email}`);
+  console.log(`Senha: ${PASSWORD}`);
+  if (!isLocal) console.log('Guarde essa senha. Troque-a em Minha conta › Dados e segurança.');
 }
 
 main().then(() => db.end()).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

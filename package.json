@@ -15,7 +15,7 @@
     "check:graph": "madge --circular --extensions ts,tsx src && knip",
     "api": "tsx watch server/dev.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "test:api": "vitest run tests/api.test.ts",
+    "test:api": "vitest run --no-file-parallelism tests/api.test.ts tests/flows.test.ts",
     "preview:cf": "npm run build && wrangler dev --var DATABASE_URL:postgres://petlink:petlink@127.0.0.1:5432/petlink"
   },
   "dependencies": {

@@ -37,7 +37,7 @@ O site abre em http://localhost:5173 e o Vite encaminha `/api` para a API em `:8
 
 ### Usuários de teste (somente local)
 
-Todos usam a senha `PetLink@2026`. Use só em desenvolvimento.
+No banco local, todos usam a senha `PetLink@2026`. Num banco remoto (Neon), o seed gera outra senha e mostra no terminal.
 
 | Perfil | E-mail | O que dá para testar |
 |---|---|---|
@@ -59,7 +59,7 @@ O seed cria 16 animais (2 em análise, 1 adotado, 1 em processo; alguns com vaci
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | testes unitários (status de vacina, CNPJ, filtros do catálogo) |
-| `npm run test:api` | testa as permissões da API com visitante, adotante, ONG e admin (precisa do Postgres local) |
+| `npm run test:api` | testa as permissões e todas as funções da API, rota por rota (precisa do Postgres local) |
 | `npm run e2e` | Playwright: fluxo completo de adoção, publicação pelo admin, lar temporário → pet, filtros na URL (sobe a API e o Vite sozinho; rode `npm run seed` antes) |
 | `npm run check:size` | falha se algum `.tsx` passar de 300 linhas |
 | `npm run check:graph` | `madge` (dependência circular) e `knip` (código morto) |
@@ -83,7 +83,7 @@ $env:DATABASE_URL="COLE_AQUI_A_CONNECTION_STRING"
 npm run db:migrate
 ```
 
-4. Opcional: para começar com os dados de demonstração, rode `$env:SEED_FORCE="1"` e depois `npm run seed`. **Troque as senhas de teste depois**, ou desative essas contas pelo painel do admin.
+4. Opcional: para começar com os dados de demonstração, rode `$env:SEED_FORCE="1"` (no cmd: `set SEED_FORCE=1`) e depois `npm run seed`. Fora do banco local, o seed **gera uma senha forte** para as contas de demonstração e mostra no terminal junto com os logins (`admin@petlink.local` é o admin).
 
 ### 2. Site e API no Cloudflare (Workers)
 
