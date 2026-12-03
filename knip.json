@@ -15,6 +15,7 @@
     "e2e/**/*.ts"
   ],
   "ignoreDependencies": [
+    "@neon/env",
     "tailwindcss",
     "@fontsource/anton",
     "@fontsource/poppins",
